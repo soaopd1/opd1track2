@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import type { MatchState } from '../../server/valorant/matchState';
+import type { MatchState } from '../../shared/types';
 
 export default function useMatchData(gameState: MatchState) {
   const [matchData, setMatchData] = useState<any>(null);

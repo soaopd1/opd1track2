@@ -15,7 +15,8 @@ export interface RegionData {
   shard: string;
 }
 
-export type MatchState = "OFFLINE" | "MENU" | "PRE_GAME" | "IN_GAME";
+import { MatchState } from "../../shared/types";
+export { MatchState };
 
 export interface Player {
   puuid: string;

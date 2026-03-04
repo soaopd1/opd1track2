@@ -25,43 +25,24 @@ export async function getMatchLoadouts(matchId: string) {
              { headers }
         );
         
-        // Response format: { Loadouts: [{ CharacterID, Loadout: { Items: { [weaponID]: { TypeID, Sockets: { [skinSocketID]: { Item: { TypeID } } } } } } }] }
-        // Or simpler: Loadouts array of objects.
-        // Actually, core-game loadouts endpoint returns `Loadouts` array.
-        // Each element has `CharacterID` (Subject PUUID?) No, usually `Subject` or implicitly matched by index? 
-        // Usually `Loadouts` is array of { CharacterID: "...", Loadout: ... }
-        
         const loadoutsMap = new Map<string, any>(); // PUUID -> { weaponSkins: { weaponName: skinName } }
+        const SKIN_LEVEL_SOCKET_ID = "bcef87d6-209b-4c69-32d8-2763d3be19f1";
         
         if (response.data && response.data.Loadouts) {
             for (const entry of response.data.Loadouts) {
-                const puuid = entry.CharacterID; // Check if CharacterID is PUUID. Usually yes in core-game.
+                const puuid = entry.CharacterID;
                 const skins: Record<string, string> = {};
                 
-                // entry.Loadout.Items is map of weaponID -> data
                 const items = entry.Loadout.Items;
                 for (const weaponId in items) {
                     const itemData = items[weaponId];
-                    // The skin is in Sockets. 
-                    // Sockets is map of socketID -> item
-                    // We need to find the skin socket.
-                    // Usually the socket with the skin has `Item.TypeID` pointing to a skin UUID.
-                    // But iterating sockets is complex.
-                    // A shortcut: checks sockets for `bcef87d6-209b-4c69-32d8-2763d3be19f1` (skin level) or similar?
-                    // Actually, simpler: The skin UUID is often the `TypeID` of the item in the socket.
-                    
-                    // Let's iterate sockets and look up in cache.
-                    if (itemData.Sockets) {
-                        for (const socketId in itemData.Sockets) {
-                            const socketItem = itemData.Sockets[socketId].Item;
-                            if (socketItem) {
-                                const skinInfo = await getSkinInfo(socketItem.TypeID);
-                                if (skinInfo.displayName !== "Unknown") {
-                                    skins[weaponId] = skinInfo.displayName; 
-                                    // We might want weapon name too, but let's just store skin name for now.
-                                    // Or better: map weaponID -> skinName.
-                                }
-                            }
+                    if (itemData.Sockets && itemData.Sockets[SKIN_LEVEL_SOCKET_ID]) {
+                        const socketItem = itemData.Sockets[SKIN_LEVEL_SOCKET_ID].Item;
+                        if (socketItem && socketItem.TypeID) {
+                          const skinInfo = await getSkinInfo(socketItem.TypeID);
+                          if (skinInfo.displayName !== "Unknown") {
+                            skins[weaponId] = skinInfo.displayName;
+                          }
                         }
                     }
                 }
@@ -72,7 +53,6 @@ export async function getMatchLoadouts(matchId: string) {
         return loadoutsMap;
 
     } catch (err: any) {
-        console.error("Failed to fetch loadouts:", err.message);
         return new Map();
     }
 }

@@ -5,7 +5,8 @@ import { getPlayerMMR } from "../valorant/mmr";
 import { getPlayerPartyInfo } from "../valorant/party";
 import { getMatchLoadouts } from "../valorant/loadouts";
 import { getAgentInfo } from "../valorant/cache";
-import { MatchState } from "../valorant/types";
+import { MatchState } from "../../shared/types";
+import { getAuthTokens, clearAuthCache } from "../valorant/auth";
 
 const router = express.Router();
 
@@ -16,11 +17,13 @@ router.get("/health", (req, res) => {
 router.get("/status", async (req, res) => {
   try {
     const state = await getMatchState();
+    if (state === "OFFLINE") {
+        clearAuthCache(); // Force re-auth next time VALORANT starts
+    }
     res.json({ success: true, state });
   } catch (err: any) {
-    // If lockfile missing, it's OFFLINE, which getMatchState handles gracefully usually.
-    // But if getMatchState throws unexpected error, we catch it here.
     if (err.message === "VALORANT_NOT_RUNNING") {
+        clearAuthCache();
         res.json({ success: true, state: "OFFLINE" });
     } else {
         res.status(500).json({ success: false, message: err.message, error: "API_ERROR" });
@@ -35,28 +38,16 @@ router.get("/match/current", async (req, res) => {
       return res.json({ success: true, state, players: [] });
     }
 
-    // Get local player PUUID (from auth)
-    // We can re-fetch auth or pass it down. getMatchState uses it internally.
-    // Let's get it again quickly or cache it. `getAuthTokens` is fast (cached lockfile read).
-    const { getAuthTokens } = await import("../valorant/auth");
     const { subject: localPuuid } = await getAuthTokens();
 
-    // 1. Get basic player list from match/pregame
     const { matchId, players } = await getCoreMatchPlayers(localPuuid, state);
     
-    // 2. Enhance players with parallel data fetching
     const puuids = players.map((p: any) => p.puuid);
 
-    // Fetch Names (bulk)
     const namesPromise = getPlayerNames(puuids);
-
-    // Fetch MMR (individual)
     const mmrPromises = puuids.map((puuid: string) => getPlayerMMR(puuid));
-
-    // Fetch Party Info (individual)
     const partyPromises = puuids.map((puuid: string) => getPlayerPartyInfo(puuid));
 
-    // Fetch Loadouts (only if IN_GAME)
     let loadoutsPromise: Promise<Map<string, any>> = Promise.resolve(new Map());
     if (state === "IN_GAME") {
         loadoutsPromise = getMatchLoadouts(matchId);
@@ -69,14 +60,12 @@ router.get("/match/current", async (req, res) => {
         loadoutsPromise
     ]);
 
-    // 3. Merge data
     const enhancedPlayers = await Promise.all(players.map(async (p: any, index: number) => {
         const nameInfo = namesMap.get(p.puuid) || { name: "Unknown", tag: "" };
         const mmr = mmrs[index];
         const partyID = parties[index];
         const loadout = loadoutsMap.get(p.puuid);
         
-        // Enhance Agent Info
         const agentInfo = await getAgentInfo(p.agentID);
 
         return {
@@ -86,8 +75,8 @@ router.get("/match/current", async (req, res) => {
             rank: mmr.rankName,
             rankTier: mmr.currentTier,
             rr: mmr.rankingInTier,
-            leaderboardRank: 0, // Not fetching leaderboard for now
-            level: 0, // Not fetching account level for now
+            leaderboardRank: 0,
+            level: 0,
             partyID,
             agentName: agentInfo.displayName,
             agentIcon: agentInfo.displayIcon,
@@ -95,14 +84,12 @@ router.get("/match/current", async (req, res) => {
         };
     }));
     
-    // 4. Assign colors to parties
     const partyColors = new Map<string, string>();
     const colors = ["#ff5733", "#33ff57", "#3357ff", "#f3ff33", "#ff33f3", "#33fff3"];
     let colorIndex = 0;
     
     enhancedPlayers.forEach((p: any) => {
         if (p.partyID && !partyColors.has(p.partyID)) {
-            // Check if multiple players share this partyID
             const count = enhancedPlayers.filter((ep: any) => ep.partyID === p.partyID).length;
             if (count > 1) {
                 partyColors.set(p.partyID, colors[colorIndex % colors.length]);
@@ -127,12 +114,25 @@ router.get("/match/current", async (req, res) => {
     if (err.message === "VALORANT_NOT_RUNNING") {
         return res.json({ success: true, state: "OFFLINE", players: [] });
     }
-    console.error("Error in /match/current:", err.message);
+    // Silent fail in production/console
     res.status(500).json({ 
         success: false, 
         error: "API_ERROR", 
         message: err.message 
     });
+  }
+});
+
+router.get("/player/:puuid/mmr", async (req, res) => {
+  try {
+    const { puuid } = req.params;
+    if (!puuid) {
+      return res.status(400).json({ success: false, error: "PARSE_ERROR", message: "Missing PUUID" });
+    }
+    const mmr = await getPlayerMMR(puuid);
+    res.json({ success: true, ...mmr });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: "API_ERROR", message: err.message });
   }
 });
 

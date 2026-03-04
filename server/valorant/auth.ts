@@ -1,8 +1,19 @@
 import https from "https";
 import axios from "axios";
 import { getLockfileData } from "./lockfile";
+import { AuthTokens } from "./types";
+
+let authCache: { data: AuthTokens; expiresAt: number } | null = null;
+
+export function clearAuthCache() {
+  authCache = null;
+}
 
 export async function getAuthTokens() {
+  if (authCache && Date.now() < authCache.expiresAt) {
+    return authCache.data;
+  }
+
   const { port, password } = await getLockfileData();
 
   const base64Password = Buffer.from(`riot:${password}`).toString("base64");
@@ -28,13 +39,17 @@ export async function getAuthTokens() {
       throw new Error("Failed to parse auth tokens: Missing required fields");
     }
 
-    return {
+    const data = {
       accessToken,
       token,
       subject, // PUUID
       port,
       password,
     };
+
+    authCache = { data, expiresAt: Date.now() + 30000 };
+    return data;
+
   } catch (err: any) {
     if (err.message === "VALORANT_NOT_RUNNING") {
         throw err;

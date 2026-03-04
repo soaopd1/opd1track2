@@ -2,8 +2,9 @@ import axios from "axios";
 import { getAuthTokens } from "./auth";
 import { getRegionAndShard } from "./region";
 import { getClientVersion } from "./cache";
+import { MatchState } from "../../shared/types";
 
-export type MatchState = "OFFLINE" | "MENU" | "PRE_GAME" | "IN_GAME";
+export { MatchState };
 
 export async function getMatchState(): Promise<MatchState> {
   try {
@@ -62,7 +63,6 @@ export async function getMatchState(): Promise<MatchState> {
     if (err.message === "VALORANT_NOT_RUNNING" || err.message === "LOCALAPPDATA environment variable not set.") {
         return "OFFLINE";
     }
-    console.error("Error detecting match state:", err.message);
     // If we fail due to API error during check but VALORANT is running, assume MENU for now to prevent app crash
     return "MENU"; 
   }
