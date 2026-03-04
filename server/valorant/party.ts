@@ -1,10 +1,12 @@
 import axios from "axios";
 import { getAuthTokens } from "./auth";
 import { getRegionAndShard } from "./region";
+import { getClientVersion } from "./cache";
 
 export async function getPlayerPartyInfo(puuid: string) {
     const tokens = await getAuthTokens();
     const regionInfo = await getRegionAndShard();
+    const clientVersion = await getClientVersion();
 
     const { accessToken, token } = tokens;
     const { region, shard } = regionInfo;
@@ -12,6 +14,7 @@ export async function getPlayerPartyInfo(puuid: string) {
     const headers = {
       Authorization: `Bearer ${accessToken}`,
       "X-Riot-Entitlements-JWT": token,
+      "X-Riot-ClientVersion": clientVersion,
     };
 
     try {
@@ -25,7 +28,7 @@ export async function getPlayerPartyInfo(puuid: string) {
         }
         return null;
     } catch (err: any) {
-        console.error(`Failed to get party info for ${puuid}:`, err.message);
-        return null; // Might not be in a party or private
+        // If 404, player not in party system or offline from party service
+        return null;
     }
 }

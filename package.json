@@ -1,14 +1,17 @@
 {
-  "name": "react-example",
+  "name": "traopd1",
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "main": "dist-electron/electron/main.js",
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "vite build",
+    "dev": "vite",
+    "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
+    "clean": "rm -rf dist dist-electron",
+    "lint": "tsc --noEmit",
+    "electron:dev": "tsc electron/preload.cts --target esnext --module commonjs --esModuleInterop --skipLibCheck && tsx electron/main.ts",
+    "electron:build": "vite build && tsc -p electron/tsconfig.json && electron-builder"
   },
   "dependencies": {
     "@google/genai": "^1.29.0",
@@ -37,5 +40,26 @@
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
     "vite": "^6.2.0"
+  },
+  "build": {
+    "appId": "com.opd1.traopd1",
+    "productName": "traopd1",
+    "win": {
+      "target": "nsis",
+      "requestedExecutionLevel": "asUser"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    },
+    "files": [
+      "dist/**",
+      "dist-electron/**",
+      "node_modules/**"
+    ],
+    "directories": {
+      "output": "release"
+    }
   }
 }

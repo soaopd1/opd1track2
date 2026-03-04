@@ -6,83 +6,74 @@ export async function getRegionAndShard() {
   const { port, password } = await getAuthTokens();
 
   const base64Password = Buffer.from(`riot:${password}`).toString("base64");
-
-  const agent = new https.Agent({
-    rejectUnauthorized: false,
-  });
+  const agent = new https.Agent({ rejectUnauthorized: false });
 
   try {
     const response = await axios.get(
       `https://127.0.0.1:${port}/product-session/v1/external-sessions`,
       {
-        headers: {
-          Authorization: `Basic ${base64Password}`,
-        },
+        headers: { Authorization: `Basic ${base64Password}` },
         httpsAgent: agent,
       }
     );
 
-    // Look for a session with a launchConfiguration
-    let sessionKeys = Object.keys(response.data);
-    if (sessionKeys.length === 0) {
-        throw new Error("No sessions found");
-    }
+    const sessionKeys = Object.keys(response.data);
+    if (sessionKeys.length === 0) throw new Error("No active sessions found");
 
-    // In most cases, there's only one key. We assume the first one has the arguments we need.
-    const session = response.data[sessionKeys[0]];
-    const launchConfiguration = session.launchConfiguration;
-    
-    if (!launchConfiguration || !launchConfiguration.arguments) {
-        throw new Error("Invalid session data: launchConfiguration.arguments not found");
-    }
-
-    const args = launchConfiguration.arguments;
-    
+    // Check all sessions for valid args
     let region = "";
     let shard = "";
 
-    for (const arg of args) {
-        if (arg.startsWith("-ares-deployment=")) {
-            region = arg.split("=")[1]; // e.g., "na"
+    for (const key of sessionKeys) {
+        const session = response.data[key];
+        const args = session.launchConfiguration?.arguments || [];
+
+        for (const arg of args) {
+            if (arg.startsWith("-ares-deployment=")) {
+                region = arg.split("=")[1];
+            } else if (arg.startsWith("-config-endpoint=")) {
+                const url = arg.split("=")[1];
+                // Extract shard from URL, e.g., https://shared.na.a.pvp.net
+                try {
+                    const hostname = new URL(url).hostname;
+                    // Usually shared.na.a.pvp.net or similar.
+                    // But we want glz shard which is usually na1 for na.
+                    // Shard logic:
+                    // na -> na1
+                    // eu -> eu1
+                    // ap -> ap1
+                    // ko -> kr1 (korea uses kr1)
+                    // latam -> latam1
+                    // br -> br1
+                } catch (e) {
+                    // Ignore URL parse error
+                }
+            }
         }
-        if (arg.startsWith("-config-endpoint=")) {
-             const url = arg.split("=")[1];
-             const urlParts = new URL(url);
-             // example: https://shared.na.a.pvp.net
-             // The shard can usually be inferred from the url or the deployment.
-             // Usually region is na, shard is na1. 
-             // We'll extract shard from the URL if possible, otherwise map it.
-             const hostParts = urlParts.host.split(".");
-             if (hostParts.length >= 2) {
-                 shard = hostParts[1];
-             }
-        }
+        if (region) break;
     }
 
     if (!region) {
-         throw new Error("Region not found in session args");
+        throw new Error("Could not determine region from session arguments");
     }
+
+    // Map region to shard if not explicitly found (standard mapping)
+    const regionToShardMap: Record<string, string> = {
+        "na": "na1",
+        "eu": "eu1",
+        "ap": "ap1",
+        "ko": "kr1",
+        "latam": "latam1",
+        "br": "br1",
+        "kr": "kr1" // Just in case
+    };
     
-    // Fallback if shard couldn't be parsed from config-endpoint
-    if (!shard) {
-        // Simple mapping, might need more robust logic for all regions
-        const regionToShardMap: Record<string, string> = {
-            "na": "na1",
-            "eu": "eu1",
-            "ap": "ap1",
-            "ko": "kr1", // Note: KR is usually kr1
-            "latam": "latam1",
-            "br": "br1"
-        };
-        shard = regionToShardMap[region] || `${region}1`;
-    }
+    shard = regionToShardMap[region] || `${region}1`;
 
     return { region, shard };
 
   } catch (err: any) {
-     if (err.message === "VALORANT_NOT_RUNNING" || err.message.startsWith("API_ERROR")) {
-        throw err;
-    }
-    throw new Error(`API_ERROR: ${err.message}`);
+    if (err.message === "VALORANT_NOT_RUNNING") throw err;
+    throw new Error(`API_ERROR: Failed to get region info: ${err.message}`);
   }
 }

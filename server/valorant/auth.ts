@@ -8,7 +8,7 @@ export async function getAuthTokens() {
   const base64Password = Buffer.from(`riot:${password}`).toString("base64");
 
   const agent = new https.Agent({
-    rejectUnauthorized: false, // Required because Riot uses self-signed cert
+    rejectUnauthorized: false,
   });
 
   try {
@@ -25,19 +25,23 @@ export async function getAuthTokens() {
     const { accessToken, token, subject } = response.data;
     
     if (!accessToken || !token || !subject) {
-      throw new Error("Failed to parse auth tokens");
+      throw new Error("Failed to parse auth tokens: Missing required fields");
     }
 
     return {
       accessToken,
       token,
-      subject, // This is the local player PUUID
+      subject, // PUUID
       port,
       password,
     };
   } catch (err: any) {
     if (err.message === "VALORANT_NOT_RUNNING") {
         throw err;
+    }
+    // Handle Axios errors
+    if (err.response) {
+      throw new Error(`API_ERROR: Failed to get auth tokens (${err.response.status})`);
     }
     throw new Error(`API_ERROR: ${err.message}`);
   }

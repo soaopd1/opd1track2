@@ -22,7 +22,7 @@ export async function getMatchState(): Promise<MatchState> {
         "ew0KCSJwbGF0Zm9ybVR5cGUiOiAiUEMiLA0KCSJwbGF0Zm9ybU9TIjogIldpbmRvd3MiLA0KCSJwbGF0Zm9ybU9TVmVyc2lvbiI6ICIxMC4wLjE5MDQyLjEuMjU2LjY0Yml0IiwNCgkicGxhdGZvcm1DaGlwc2V0IjogIlVua25vd24iDQp9",
     };
 
-    // Try Core Game
+    // A) Try Core Game
     try {
       const coreGameResponse = await axios.get(
         `https://glz-${region}-1.${shard}.a.pvp.net/core-game/v1/players/${subject}`,
@@ -33,13 +33,13 @@ export async function getMatchState(): Promise<MatchState> {
       }
     } catch (coreGameErr: any) {
       if (coreGameErr.response && coreGameErr.response.status === 404) {
-        // Not in core game, try pre-game
+        // Not in core game, continue to pregame check
       } else {
         throw coreGameErr; // Other error (auth, network)
       }
     }
 
-    // Try Pre Game
+    // B) Try Pre Game
     try {
       const preGameResponse = await axios.get(
         `https://glz-${region}-1.${shard}.a.pvp.net/pregame/v1/players/${subject}`,
@@ -57,7 +57,7 @@ export async function getMatchState(): Promise<MatchState> {
       }
     }
 
-    return "MENU"; // Fallback if neither 200 nor 404, though unlikely
+    return "MENU"; // Fallback
   } catch (err: any) {
     if (err.message === "VALORANT_NOT_RUNNING" || err.message === "LOCALAPPDATA environment variable not set.") {
         return "OFFLINE";

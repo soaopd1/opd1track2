@@ -18,15 +18,17 @@ export async function getLockfileData() {
   try {
     const data = await fs.readFile(lockfilePath, "utf-8");
     const parts = data.split(":");
+    
+    // name:pid:port:password:protocol
     if (parts.length < 5) {
       throw new Error("Invalid lockfile format");
     }
     
-    // name:pid:port:password:protocol
     const port = parts[2];
     const password = parts[3];
+    const protocol = parts[4];
 
-    return { port, password };
+    return { port, password, protocol };
   } catch (err: any) {
     if (err.code === "ENOENT") {
       throw new Error("VALORANT_NOT_RUNNING");
